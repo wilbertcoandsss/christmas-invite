@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 
 const CORRECT_PIN = '1107';
+// Official MV: 'LUjn3RpkcKY' | Backup Lyrics: 'Ba1Je-EsM-8'
+const YOUTUBE_VIDEO_ID = 'LUjn3RpkcKY';
 
 const LOADING_STEPS = [
-  { progress: 25, text: 'Membuka amplop spesial...' },
-  { progress: 55, text: 'Memutar Mistletoe - Justin Bieber 🎵' },
-  { progress: 85, text: 'Menyiapkan meja di Rosa Osteria Exotica...' },
-  { progress: 100, text: 'Untuk Angelina Fellicia ❤️' },
+  { progress: 25, text: 'Opening your special invite...' },
+  { progress: 55, text: 'Playing Mistletoe - Justin Bieber 🎵' },
+  { progress: 85, text: 'Saving our table at Rosa Osteria Exotica...' },
+  { progress: 100, text: 'All for you, Angelina Fellicia ❤️' },
 ];
 
 export default function App() {
@@ -16,13 +18,63 @@ export default function App() {
   const [shaking, setShaking] = useState(false);
 
   const [loadingProgress, setLoadingProgress] = useState(0);
-  const [loadingText, setLoadingText] = useState('Membuka undangan spesial...');
+  const [loadingText, setLoadingText] = useState('Opening something special...');
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [rsvpDone, setRsvpDone] = useState(false);
   const [hearts, setHearts] = useState([]);
 
-  const audioRef = useRef(null);
+  const playerRef = useRef(null);
+  const playerContainerRef = useRef(null);
+
+  // Load YouTube IFrame API sekali saat halaman dibuka
+  useEffect(() => {
+    const initPlayer = () => {
+      if (playerRef.current || !playerContainerRef.current) return;
+      playerRef.current = new window.YT.Player(playerContainerRef.current, {
+        height: '1',
+        width: '1',
+        videoId: YOUTUBE_VIDEO_ID,
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          loop: 1,
+          playlist: YOUTUBE_VIDEO_ID, // wajib agar loop jalan di YouTube
+          playsinline: 1, // mencegah fullscreen otomatis di iPhone
+        },
+        events: {
+          onStateChange: (event) => {
+            if (event.data === window.YT.PlayerState.PLAYING) {
+              setIsPlaying(true);
+            } else if (
+              event.data === window.YT.PlayerState.PAUSED ||
+              event.data === window.YT.PlayerState.ENDED
+            ) {
+              setIsPlaying(false);
+            }
+          },
+        },
+      });
+    };
+
+    if (window.YT && window.YT.Player) {
+      initPlayer();
+    } else {
+      if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        document.body.appendChild(tag);
+      }
+      window.onYouTubeIframeAPIReady = initPlayer;
+    }
+
+    return () => {
+      if (playerRef.current?.destroy) {
+        playerRef.current.destroy();
+        playerRef.current = null;
+      }
+    };
+  }, []);
 
   // Generate salju sekali saja
   const snowflakes = useMemo(() => {
@@ -39,21 +91,21 @@ export default function App() {
   }, []);
 
   const startMusic = () => {
-    if (!audioRef.current) return;
-    audioRef.current.volume = 0.6;
-    audioRef.current
-      .play()
-      .then(() => setIsPlaying(true))
-      .catch(() => setIsPlaying(false));
+    if (playerRef.current && typeof playerRef.current.playVideo === 'function') {
+      playerRef.current.setVolume(65);
+      playerRef.current.playVideo();
+      setIsPlaying(true);
+    }
   };
 
   const toggleMusic = () => {
-    if (!audioRef.current) return;
-    if (audioRef.current.paused) {
-      audioRef.current.play().then(() => setIsPlaying(true));
-    } else {
-      audioRef.current.pause();
+    if (!playerRef.current || typeof playerRef.current.playVideo !== 'function') return;
+    if (isPlaying) {
+      playerRef.current.pauseVideo();
       setIsPlaying(false);
+    } else {
+      playerRef.current.playVideo();
+      setIsPlaying(true);
     }
   };
 
@@ -78,19 +130,22 @@ export default function App() {
     setPin(nextPin);
 
     if (nextPin.length === 4) {
-      setTimeout(() => {
-        if (nextPin === CORRECT_PIN) {
-          startMusic();
+      if (nextPin === CORRECT_PIN) {
+        // Panggil langsung saat klik agar tidak diblokir autoplay iOS/Android
+        startMusic();
+        setTimeout(() => {
           startLoadingSequence();
-        } else {
+        }, 180);
+      } else {
+        setTimeout(() => {
           setPinError(true);
           setShaking(true);
           setTimeout(() => {
             setShaking(false);
             setPin('');
           }, 450);
-        }
-      }, 180);
+        }, 180);
+      }
     }
   };
 
@@ -129,8 +184,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen relative">
-      {/* Background Music */}
-      <audio ref={audioRef} src="/mistletoe.mp3" loop preload="auto" />
+      {/* Hidden YouTube Player */}
+      <div className="fixed -left-[9999px] top-0 w-px h-px opacity-0 pointer-events-none overflow-hidden">
+        <div ref={playerContainerRef} />
+      </div>
 
       {/* Snowfall Layer */}
       <div className="fixed inset-0 pointer-events-none z-40 overflow-hidden">
@@ -179,7 +236,7 @@ export default function App() {
               For Angelina Fellicia
             </h1>
             <p className="text-xs text-emerald-100/80 mt-2 mb-6">
-              Masukkan 4 digit PIN tanggal spesial kita (DDMM) ❤️
+              Enter the 4-digit PIN of our special day (DDMM) ❤️
             </p>
 
             {/* PIN Dots */}
@@ -202,7 +259,7 @@ export default function App() {
                 pinError ? 'opacity-100' : 'opacity-0'
               }`}
             >
-              Masa lupa sih sayang :(
+              Wait, did you really forget our day, babe? :(
             </p>
 
             {/* Numpad */}
@@ -320,8 +377,8 @@ export default function App() {
               </div>
 
               <p className="text-center text-sm sm:text-base text-gray-600 leading-relaxed mb-7">
-                Natal tahun ini nggak akan lengkap tanpa kamu. Aku mau ajak pacar tercinta aku buat merayakan momen hangat bareng sambil{' '}
-                <span className="font-semibold text-red-700">Early Brunch</span> yang manis &amp; spesial.
+                This Christmas feels different—and a whole lot warmer—because I get to celebrate it with you. Come spend a sweet, cozy morning with me over a special{' '}
+                <span className="font-semibold text-red-700">Early Brunch</span>.
               </p>
 
               <div className="space-y-4 mb-7">
@@ -331,10 +388,10 @@ export default function App() {
                     🕦
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-red-800">Waktu</p>
-                    <p className="font-serif text-base font-bold text-gray-900">11.30 WIB (Early Brunch)</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-red-800">Time</p>
+                    <p className="font-serif text-base font-bold text-gray-900">24th Dec 2026, 11:30 AM (Early Brunch)</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      Jangan telat ya sayang, perut &amp; hati udah siap nih
+                      Don&apos;t be late, babe—my heart (and stomach) are already excited
                     </p>
                   </div>
                 </div>
@@ -345,7 +402,7 @@ export default function App() {
                     📍
                   </div>
                   <div className="flex-1">
-                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Lokasi</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Location</p>
                     <p className="font-serif text-base font-bold text-gray-900">Rosa Osteria Exotica</p>
                     <a
                       href="https://maps.app.goo.gl/A86xBdZPNXFGcPrB9"
@@ -353,7 +410,7 @@ export default function App() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-3.5 py-1.5 rounded-full shadow-sm transition"
                     >
-                      <span>Buka Google Maps</span>
+                      <span>Open Google Maps</span>
                       <span>↗</span>
                     </a>
                   </div>
@@ -367,13 +424,13 @@ export default function App() {
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-amber-800">Dress Code</p>
                     <p className="font-serif text-base font-bold text-gray-900">
-                      Putih &amp;{' '}
+                      White &amp;{' '}
                       <span className="line-through decoration-red-600 decoration-2 text-gray-400 font-normal">
-                        secantik-cantiknya
+                        look your prettiest
                       </span>
                     </p>
                     <p className="text-xs text-red-700 italic mt-1 leading-relaxed">
-                      *eh nggak perlu pakai syarat cantik lagi deh, soalnya kamu emang udah cantik setiap harinya ✨
+                      *actually, scratch that—you don&apos;t even need to try, you&apos;re already gorgeous every single day ✨
                     </p>
                   </div>
                 </div>
@@ -385,12 +442,12 @@ export default function App() {
                   onClick={handleRsvp}
                   className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#b91c1c] to-[#15803d] hover:from-[#991b1b] hover:to-[#166534] text-white font-semibold text-sm sm:text-base shadow-lg hover:shadow-xl active:scale-[0.98] transition cursor-pointer"
                 >
-                  {rsvpDone ? 'Confirmed! See You at 11.30 ❤️' : "Yes, I'd Love To! ❤️"}
+                  {rsvpDone ? 'Confirmed! See You at 11:30 ❤️' : "Yes, I'd Love To! ❤️"}
                 </button>
 
                 {rsvpDone && (
                   <p className="mt-4 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl p-3 animate-fade-up">
-                    Yeay! Can&apos;t wait to see you, Angelina! You&apos;re always my favorite Christmas gift 🎁❤️
+                    Yay! Can&apos;t wait to see you, SAYANGNYAA AKUUU! You&apos;re honestly my favorite Christmas gift this year 🎁❤️
                   </p>
                 )}
               </div>
